@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VPN Management Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .glass {
+            background: rgba(34, 39, 54, 0.7);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border-radius: 24px;
+            border: 1px solid rgba(255,255,255,0.12);
+        }
+        .switch input:checked + span {
+            background: #2563eb;
+        }
+        .switch input:checked + span:before {
+            transform: translateX(1.5rem);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 min-h-screen flex items-center justify-center p-2">
+    <div class="w-full max-w-md mx-auto glass p-6 md:p-10 flex flex-col gap-6">
+        <h1 class="text-3xl md:text-4xl font-extrabold text-center text-blue-400 mb-2">VPN Management Dashboard</h1>
+        <div class="flex flex-col gap-2 items-center">
+            <span id="status-indicator" class="inline-flex items-center gap-2 text-sm">
+                <span class="w-3 h-3 rounded-full bg-gray-400 animate-pulse" id="status-dot"></span>
+                <span id="status-text">Holat: Kutmoqda...</span>
+            </span>
+        </div>
+        <form id="vpnForm" class="flex flex-col gap-4">
+            <div>
+                <label class="block text-sm font-medium mb-1">Davlatni tanlang:</label>
+                <select name="country" class="w-full bg-gray-700/60 border-none rounded-xl p-3 outline-none">
+                    {% for c in countries %}
+                    <option value="{{ c.id }}">{{ c.name }} ({{ c.ip }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-1">Vaqt limiti:</label>
+                <select name="duration" class="w-full bg-gray-700/60 border-none rounded-xl p-3 outline-none">
+                    <option value="1">1 Soat</option>
+                    <option value="24">24 Soat (1 kun)</option>
+                    <option value="168">7 Kun (1 hafta)</option>
+                </select>
+            </div>
+            <div class="flex items-center gap-3">
+                <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-500 py-3 rounded-xl font-bold transition-all shadow-lg">KALIT YARATISH</button>
+                <button type="button" id="rotateBtn" class="flex-1 bg-purple-600 hover:bg-purple-500 py-3 rounded-xl font-bold transition-all shadow-lg">ROTATSIYA</button>
+            </div>
+        </form>
+        <div class="flex items-center gap-3 justify-between">
+            <label class="flex items-center gap-2 cursor-pointer switch">
+                <input type="checkbox" id="autoToggle" class="hidden">
+                <span class="w-12 h-7 flex items-center bg-gray-700 rounded-full p-1 duration-300 ease-in-out">
+                    <span class="bg-white w-5 h-5 rounded-full shadow-md transform duration-300 ease-in-out"></span>
+                </span>
+                <span class="ml-2 text-sm">Avto-Rotatsiya</span>
+            </label>
+            <input type="number" id="intervalInput" min="1" max="60" value="10" class="w-16 bg-gray-700/60 rounded-xl p-2 text-center text-sm" title="Interval (minut)">
+            <span class="text-xs text-gray-400">minut</span>
+        </div>
+        <div id="result" class="mt-2 hidden">
+            <p class="text-green-400 font-bold mb-2">Muvaffaqiyatli!</p>
+            <textarea id="keyArea" class="w-full bg-gray-900/80 p-3 text-xs rounded-lg border border-gray-600 h-24 text-gray-400"></textarea>
+        </div>
+        <div class="text-xs text-gray-500 text-center mt-2">© {{ 2026 }} Sodiq VPN | Xray 3X-UI</div>
+    </div>
+    <script>
+        // --- STATUS INDICATOR ---
+        async function updateStatus() {
+            try {
+                const res = await fetch('/status');
+                const data = await res.json();
+                const dot = document.getElementById('status-dot');
+                const txt = document.getElementById('status-text');
+                if (data.uuid) {
+                    dot.classList.remove('bg-gray-400');
+                    dot.classList.add('bg-green-400');
+                    txt.textContent = 'Holat: Faol';
+                } else {
+                    dot.classList.remove('bg-green-400');
+                    dot.classList.add('bg-gray-400');
+                    txt.textContent = 'Holat: Kutmoqda...';
+                }
+            } catch {
+                document.getElementById('status-dot').classList.add('bg-red-400');
+                document.getElementById('status-text').textContent = 'Holat: Xatolik!';
+            }
+        }
+        setInterval(updateStatus, 5000);
+        updateStatus();
+
+        // --- KALIT YARATISH ---
+        document.getElementById('vpnForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const response = await fetch('/generate', { method: 'POST', body: formData });
+            const data = await response.json();
+            document.getElementById('result').classList.remove('hidden');
+            document.getElementById('keyArea').value = data.key || data.message || '';
+        };
+
+        // --- ROTATSIYA ---
+        document.getElementById('rotateBtn').onclick = async () => {
+            const form = document.getElementById('vpnForm');
+            const formData = new FormData(form);
+            const response = await fetch('/rotate', { method: 'POST', body: formData });
+            const data = await response.json();
+            document.getElementById('result').classList.remove('hidden');
+            document.getElementById('keyArea').value = data.key || data.message || '';
+        };
+
+        // --- AUTO-ROTATION ---
+        const autoToggle = document.getElementById('autoToggle');
+        const intervalInput = document.getElementById('intervalInput');
+        autoToggle.onchange = async () => {
+            const form = document.getElementById('vpnForm');
+            const formData = new FormData(form);
+            const enabled = autoToggle.checked;
+            const interval = intervalInput.value;
+            formData.append('enabled', enabled);
+            formData.append('interval', interval);
+            await fetch('/toggle_auto', { method: 'POST', body: formData });
+        };
+        intervalInput.onchange = autoToggle.onchange;
+    </script>
+</body>
+</html>
